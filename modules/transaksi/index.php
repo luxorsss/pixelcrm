@@ -170,7 +170,7 @@ require_once __DIR__ . '/../../includes/sidebar.php';
                             <th width="15%" class="text-end">Nominal Order</th>
                             <th width="15%">Waktu Order</th>
                             <th width="15%" class="text-center">Status Final</th>
-                            <th width="25%" style="min-width: 190px;" class="text-end pe-4">Aksi / Manage</th>
+                            <th width="15%" style="min-width: 130px;" class="text-end pe-4">Aksi / Manage</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -237,36 +237,49 @@ require_once __DIR__ . '/../../includes/sidebar.php';
                             </td>
                             
                             <td class="text-end pe-4">
-                                <div class="d-flex justify-content-end gap-1 flex-nowrap">
-                                    <a href="detail.php?id=<?= $transaksi['id'] ?>" class="btn-action-icon embed" title="Buka Detail" style="background: #F8FAFC;">
-                                        <i class="fas fa-external-link-alt"></i>
-                                    </a>
-                                    
-                                    <a href="<?= BASE_URL ?>invoice.php?<?= !empty($transaksi['uuid']) ? 'uuid=' . $transaksi['uuid'] : 'id=' . $transaksi['id'] ?>" target="_blank" class="btn-action-icon" style="background: #F8FAFC; color: #4B5563;" title="Cetak Invoice">
-                                        <i class="fas fa-file-invoice"></i>
-                                    </a>
-                                    
-                                    <?php if ($current_status === 'pending'): ?>
-                                        <a href="<?= $base_url ?>diproses<?= $query_suffix ?>" class="btn-action-icon embed" style="background: #EFF6FF;" title="Tandai Sedang Diproses">
-                                            <i class="fas fa-box-open"></i>
-                                        </a>
-                                        <a href="<?= $base_url ?>selesai<?= $query_suffix ?>" class="btn-action-icon checkout" style="background: #ECFDF5;" title="Tandai Sukses">
-                                            <i class="fas fa-check"></i>
-                                        </a>
-                                        
-                                        <a href="edit.php?id=<?= $transaksi['id'] ?>" class="btn-action-icon edit" title="Edit Order">
-                                            <i class="fas fa-pen"></i>
-                                        </a>
-                                    <?php elseif ($current_status === 'diproses'): ?>
-                                        <a href="<?= $base_url ?>selesai<?= $query_suffix ?>" class="btn-action-icon checkout" style="background: #ECFDF5;" title="Tandai Sukses">
+                                <div class="d-flex justify-content-end align-items-center gap-2 flex-nowrap">
+                                    <?php if ($current_status === 'pending' || $current_status === 'diproses'): ?>
+                                        <a href="<?= $base_url ?>selesai<?= $query_suffix ?>" class="btn-action-icon checkout" style="background: #ECFDF5;" title="Tandai Sukses" aria-label="Tandai Sukses">
                                             <i class="fas fa-check"></i>
                                         </a>
                                     <?php endif; ?>
-                                    
-                                    <button type="button" class="btn-action-icon delete" title="Hapus Permanen"
+
+                                    <button type="button" class="btn-action-icon delete" title="Hapus Permanen" aria-label="Hapus Permanen"
                                             onclick="showDeleteModal(<?= $transaksi['id'] ?>)">
                                         <i class="fas fa-trash-alt"></i>
                                     </button>
+
+                                    <div class="dropdown">
+                                        <button type="button" class="btn-action-icon" style="background: #F8FAFC; color: #4B5563;" title="Aksi Lainnya" aria-label="Aksi Lainnya"
+                                                data-bs-toggle="dropdown" data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false">
+                                            <i class="fas fa-ellipsis-v"></i>
+                                        </button>
+                                        <ul class="dropdown-menu dropdown-menu-end" style="min-width: 185px;">
+                                            <li>
+                                                <a class="dropdown-item d-flex align-items-center gap-2" href="detail.php?id=<?= $transaksi['id'] ?>">
+                                                    <i class="fas fa-external-link-alt text-muted" style="width: 16px;"></i> Buka Detail
+                                                </a>
+                                            </li>
+                                            <li>
+                                                <a class="dropdown-item d-flex align-items-center gap-2" href="<?= BASE_URL ?>invoice.php?<?= !empty($transaksi['uuid']) ? 'uuid=' . $transaksi['uuid'] : 'id=' . $transaksi['id'] ?>" target="_blank">
+                                                    <i class="fas fa-file-invoice text-muted" style="width: 16px;"></i> Cetak Invoice
+                                                </a>
+                                            </li>
+                                            <?php if ($current_status === 'pending'): ?>
+                                                <li><hr class="dropdown-divider my-1"></li>
+                                                <li>
+                                                    <a class="dropdown-item d-flex align-items-center gap-2 text-primary" href="<?= $base_url ?>diproses<?= $query_suffix ?>">
+                                                        <i class="fas fa-box-open" style="width: 16px;"></i> Tandai Diproses
+                                                    </a>
+                                                </li>
+                                                <li>
+                                                    <a class="dropdown-item d-flex align-items-center gap-2" href="edit.php?id=<?= $transaksi['id'] ?>">
+                                                        <i class="fas fa-pen text-muted" style="width: 16px;"></i> Edit Order
+                                                    </a>
+                                                </li>
+                                            <?php endif; ?>
+                                        </ul>
+                                    </div>
                                 </div>
                             </td>
                         </tr>
