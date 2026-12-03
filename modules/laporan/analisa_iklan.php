@@ -113,7 +113,11 @@ if ($dbConnected && $conn) {
     }
 }
 
+$source = ($_GET['source'] ?? 'fbc') === 'all' ? 'all' : 'fbc';
+
 // 2. Ambil data penjualan selesai dari tabel transaksi secara otomatis
+// shortcut: fbc filter misses blocked-pixel/cross-browser ads and includes organic FB/IG fbclid clicks; replace with utm_source when new ads launch
+$sourceWhere = $source === 'fbc' ? "WHERE fbc IS NOT NULL AND TRIM(fbc) != ''" : "";
 $crmByDate = [];
 if ($dbConnected && $conn) {
     $qCrm = $conn->query("SELECT 
@@ -121,6 +125,7 @@ if ($dbConnected && $conn) {
                             COUNT(CASE WHEN status = 'selesai' THEN 1 END) as jml_selesai,
                             COALESCE(SUM(CASE WHEN status = 'selesai' THEN total_harga ELSE 0 END), 0) as omzet
                           FROM transaksi 
+                          {$sourceWhere}
                           GROUP BY DATE(tanggal_transaksi)");
     if ($qCrm) {
         while ($rc = $qCrm->fetch_assoc()) {
@@ -156,6 +161,17 @@ if ($range === 'today') {
     $startDate = !empty($adsByDate) ? min(array_keys($adsByDate)) : date('Y-m-01');
     $endDate = $today;
 }
+
+$buildFilterUrl = function (array $overrides = []) use ($range, $startDate, $endDate, $source) {
+    $params = array_merge(['range' => $range, 'source' => $source], $overrides);
+    if (($params['range'] ?? '') !== 'custom') {
+        unset($params['start'], $params['end']);
+    } else {
+        $params['start'] = $params['start'] ?? $startDate;
+        $params['end'] = $params['end'] ?? $endDate;
+    }
+    return '?' . http_build_query($params);
+};
 
 $allDates = array_keys($adsByDate);
 if ($range === 'today' && !in_array($today, $allDates)) {
@@ -252,7 +268,7 @@ foreach ($chartRows as $cr) {
                 Analisa Iklan & ROAS
             </h1>
             <div style="font-size: 0.8rem; color: #64748B;">
-                Database MySQL: data omzet diambil otomatis dari transaksi, biaya iklan & pajak tersimpan di tabel <code style="font-size: 0.75rem; color: #475569;">iklan_harian</code>.
+                Database MySQL: <?= $source === 'fbc' ? 'omzet & sales difilter khusus transaksi dengan <code style="font-size: 0.75rem; color: #475569;">fbc</code> terisi' : 'omzet & sales dari semua transaksi' ?>, biaya iklan di tabel <code style="font-size: 0.75rem; color: #475569;">iklan_harian</code>.
             </div>
         </div>
 
@@ -267,15 +283,19 @@ foreach ($chartRows as $cr) {
     <div class="card p-2 mb-3" style="background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 10px;">
         <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
             <div class="d-flex flex-wrap align-items-center gap-1">
-                <a href="?range=today" class="filter-pill <?= $range === 'today' ? 'active' : '' ?>">Hari Ini</a>
-                <a href="?range=yesterday" class="filter-pill <?= $range === 'yesterday' ? 'active' : '' ?>">Kemarin</a>
-                <a href="?range=last_7d" class="filter-pill <?= $range === 'last_7d' ? 'active' : '' ?>">7 Hari</a>
-                <a href="?range=this_month" class="filter-pill <?= $range === 'this_month' ? 'active' : '' ?>">Bulan Ini</a>
-                <a href="?range=all" class="filter-pill <?= $range === 'all' ? 'active' : '' ?>">Semua Data</a>
+                <a href="<?= htmlspecialchars($buildFilterUrl(['range' => 'today'])) ?>" class="filter-pill <?= $range === 'today' ? 'active' : '' ?>">Hari Ini</a>
+                <a href="<?= htmlspecialchars($buildFilterUrl(['range' => 'yesterday'])) ?>" class="filter-pill <?= $range === 'yesterday' ? 'active' : '' ?>">Kemarin</a>
+                <a href="<?= htmlspecialchars($buildFilterUrl(['range' => 'last_7d'])) ?>" class="filter-pill <?= $range === 'last_7d' ? 'active' : '' ?>">7 Hari</a>
+                <a href="<?= htmlspecialchars($buildFilterUrl(['range' => 'this_month'])) ?>" class="filter-pill <?= $range === 'this_month' ? 'active' : '' ?>">Bulan Ini</a>
+                <a href="<?= htmlspecialchars($buildFilterUrl(['range' => 'all'])) ?>" class="filter-pill <?= $range === 'all' ? 'active' : '' ?>">Semua Data</a>
+                <span style="width: 1px; height: 18px; background: #E2E8F0; margin: 0 4px;"></span>
+                <a href="<?= htmlspecialchars($buildFilterUrl(['source' => 'fbc'])) ?>" class="filter-pill <?= $source === 'fbc' ? 'active' : '' ?>">Iklan (fbc)</a>
+                <a href="<?= htmlspecialchars($buildFilterUrl(['source' => 'all'])) ?>" class="filter-pill <?= $source === 'all' ? 'active' : '' ?>">Semua Sales</a>
             </div>
 
             <form method="GET" action="" class="d-flex align-items-center gap-2" style="font-size: 0.8rem;">
                 <input type="hidden" name="range" value="custom">
+                <input type="hidden" name="source" value="<?= htmlspecialchars($source) ?>">
                 <input type="date" name="start" value="<?= htmlspecialchars($startDate) ?>" class="form-control form-control-sm font-tabular" style="width: 125px; font-size: 0.75rem; border-radius: 6px;">
                 <span style="color: #94A3B8;">-</span>
                 <input type="date" name="end" value="<?= htmlspecialchars($endDate) ?>" class="form-control form-control-sm font-tabular" style="width: 125px; font-size: 0.75rem; border-radius: 6px;">
@@ -322,7 +342,7 @@ foreach ($chartRows as $cr) {
         <!-- 3. Omzet Riil CRM -->
         <div class="col-6 col-lg-3">
             <div class="kpi-mini-card">
-                <div class="kpi-label">Omzet Riil (CRM Auto)</div>
+                <div class="kpi-label">Omzet Riil (<?= $source === 'fbc' ? 'Iklan · fbc' : 'Semua Sales' ?>)</div>
                 <div class="kpi-val font-tabular" style="color: #059669;">
                     Rp <?= number_format($totOmzet, 0, ',', '.') ?>
                 </div>
@@ -377,8 +397,8 @@ foreach ($chartRows as $cr) {
                         <th class="py-2">Spend Mentah</th>
                         <th class="py-2">Pajak (Manual)</th>
                         <th class="py-2">Total Modal</th>
-                        <th class="py-2 text-center">Sales (Auto)</th>
-                        <th class="py-2">Omzet (Auto)</th>
+                        <th class="py-2 text-center">Sales (<?= $source === 'fbc' ? 'fbc' : 'Semua' ?>)</th>
+                        <th class="py-2">Omzet (<?= $source === 'fbc' ? 'fbc' : 'Semua' ?>)</th>
                         <th class="py-2">ROAS</th>
                         <th class="py-2">Laba Bersih</th>
                         <th class="pe-3 py-2 text-end">Aksi</th>
