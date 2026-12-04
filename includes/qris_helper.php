@@ -222,5 +222,5 @@ function appendQRISFootnote($message, $force_refresh = false) {
         return $message;
     }
 
-    return rtrim($message) . "\n\n---\nMau bayar pakai QRIS? Balas pesan ini dengan ketik *QRIS*";
+    return rtrim($message) . "\n\n---\nMau bayar pakai QRIS? Balas pesan ini dengan ketik *QRIS* untuk menampilkan QRIS dinamis.";
 }
