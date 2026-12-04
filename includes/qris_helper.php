@@ -123,6 +123,24 @@ function buildQRISImageSrc($qris_raw, $nominal) {
     return generateQRImageSrc($qris_dinamis);
 }
 
+// Hapus file cache QRIS yang lebih tua dari batas umur (default 48 jam)
+function cleanupQRISCache($cache_dir, $max_age_seconds = 172800) {
+    if (!is_dir($cache_dir)) {
+        return;
+    }
+    $files = @glob(rtrim($cache_dir, '/') . '/qris_*.png');
+    if (!is_array($files)) {
+        return;
+    }
+    $cutoff = time() - (int) $max_age_seconds;
+    foreach ($files as $file) {
+        $mtime = @filemtime($file);
+        if ($mtime !== false && $mtime < $cutoff) {
+            @unlink($file);
+        }
+    }
+}
+
 // Bangun URL publik file .png QRIS di server sendiri untuk dikirim via WA OneSender
 function buildQRISPublicUrl($qris_raw, $nominal, &$qr_type = null) {
     $qris_raw = trim((string) $qris_raw);
@@ -149,6 +167,8 @@ function buildQRISPublicUrl($qris_raw, $nominal, &$qr_type = null) {
     if (is_dir($cache_dir) && !is_file($index_file)) {
         @file_put_contents($index_file, '');
     }
+
+    cleanupQRISCache($cache_dir);
 
     if (is_file($file_path) && filesize($file_path) > 8) {
         $qr_type = 'png_url';
