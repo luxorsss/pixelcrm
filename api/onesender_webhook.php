@@ -23,7 +23,7 @@ function logWebhookEvent(array $data) {
 }
 
 function respondWebhook($http_code, array $response, array $log_context = []) {
-    logWebhookEvent(array_merge([
+    $log_entry = [
         'status' => $response['status'] ?? 'unknown',
         'reason' => $response['reason'] ?? null,
         'from_raw' => $log_context['from_raw'] ?? null,
@@ -31,10 +31,55 @@ function respondWebhook($http_code, array $response, array $log_context = []) {
         'account_name' => $log_context['account_name'] ?? null,
         'send_success' => $log_context['send_success'] ?? null,
         'send_error' => $log_context['send_error'] ?? null,
-    ]));
+    ];
+    if (isset($log_context['payload_keys'])) {
+        $log_entry['payload_keys'] = $log_context['payload_keys'];
+    }
+    if (isset($log_context['raw_preview'])) {
+        $log_entry['raw_preview'] = $log_context['raw_preview'];
+    }
+    logWebhookEvent($log_entry);
     http_response_code($http_code);
     echo json_encode($response);
     exit;
+}
+
+function extractTextFromNode($node, $depth = 0) {
+    if ($depth > 4) {
+        return '';
+    }
+    if (is_string($node)) {
+        return trim($node);
+    }
+    if (!is_array($node)) {
+        return '';
+    }
+
+    $string_keys = ['message_text', 'msg', 'chat', 'content', 'conversation', 'caption', 'body', 'text', 'message'];
+    foreach ($string_keys as $key) {
+        if (isset($node[$key]) && is_string($node[$key]) && trim($node[$key]) !== '') {
+            return trim($node[$key]);
+        }
+    }
+
+    $nested_keys = ['message', 'text', 'data', 'extendedTextMessage', 'imageMessage', 'videoMessage'];
+    foreach ($nested_keys as $key) {
+        if (isset($node[$key]) && is_array($node[$key])) {
+            $found = extractTextFromNode($node[$key], $depth + 1);
+            if ($found !== '') {
+                return $found;
+            }
+        }
+    }
+
+    if (isset($node['messages'][0]) && is_array($node['messages'][0])) {
+        $found = extractTextFromNode($node['messages'][0], $depth + 1);
+        if ($found !== '') {
+            return $found;
+        }
+    }
+
+    return '';
 }
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
@@ -68,35 +113,23 @@ if ($is_group === true || $is_group === 1 || $is_group === 'true' || stripos($fr
     respondWebhook(200, ['status' => 'ignored', 'reason' => 'group_message'], ['from_raw' => $from_raw]);
 }
 
-// 3. Ekstrak teks pesan secara defensif
-$message_text = '';
-if (isset($event['message']) && is_array($event['message'])) {
-    $message_text = $event['message']['body']
-        ?? $event['message']['conversation']
-        ?? $event['message']['extendedTextMessage']['text']
-        ?? '';
-} elseif (isset($event['text']) && is_array($event['text'])) {
-    $message_text = $event['text']['body'] ?? '';
-} elseif (isset($event['body']) && is_string($event['body'])) {
-    $message_text = $event['body'];
-} elseif (isset($event['text']) && is_string($event['text'])) {
-    $message_text = $event['text'];
-} elseif (isset($event['message']) && is_string($event['message'])) {
-    $message_text = $event['message'];
-} elseif (isset($payload['message']) && is_array($payload['message'])) {
-    $message_text = $payload['message']['body'] ?? '';
-} elseif (isset($payload['text']) && is_array($payload['text'])) {
-    $message_text = $payload['text']['body'] ?? '';
-} elseif (isset($payload['message']) && is_string($payload['message'])) {
-    $message_text = $payload['message'];
+// 3. Ekstrak teks pesan secara defensif (OneSender v1/v2)
+$message_text = extractTextFromNode($event);
+if ($message_text === '') {
+    $message_text = extractTextFromNode($payload);
 }
 
 $message_text = trim((string) $message_text);
 if ($message_text === '' || !preg_match('/\bqris\b/i', $message_text)) {
-    respondWebhook(200, ['status' => 'ignored', 'reason' => 'no_keyword'], [
+    $log_ctx = [
         'from_raw' => $from_raw,
         'message_text' => $message_text
-    ]);
+    ];
+    if ($message_text === '') {
+        $log_ctx['payload_keys'] = array_keys($payload);
+        $log_ctx['raw_preview'] = substr((string) $raw_body, 0, 300);
+    }
+    respondWebhook(200, ['status' => 'ignored', 'reason' => 'no_keyword'], $log_ctx);
 }
 
 // 4. Normalisasi nomor pengirim (628... dan 08...)
