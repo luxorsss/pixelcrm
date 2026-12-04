@@ -178,7 +178,7 @@ function sendOneSenderMessage($account_name, $to, $type, $content) {
             $image_src = $content['image_base64'] ?? $content['image_url'] ?? '';
             if (is_string($image_src) && str_starts_with($image_src, 'data:image/')) {
                 $payload['image'] = [
-                    'base64' => $image_src,
+                    'raw' => $image_src,
                     'caption' => $content['caption'] ?? $content['message'] ?? ''
                 ];
             } else {
