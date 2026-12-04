@@ -123,7 +123,7 @@ if ($message_text === '') {
 }
 
 $message_text = trim((string) $message_text);
-if ($message_text === '' || !preg_match('/\bqris\b/i', $message_text)) {
+if ($message_text === '' || strcasecmp($message_text, 'qris') !== 0) {
     $log_ctx = [
         'from_raw' => $from_raw,
         'message_text' => $message_text
