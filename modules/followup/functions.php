@@ -463,7 +463,12 @@ function replaceTransactionPlaceholders($message, $transaksi_id, $pelanggan_data
 // Send followup message via WhatsApp (moved from scheduler.php)
 function sendFollowupMessage($message_data, $final_message) {
     require_once __DIR__ . '/../../includes/whatsapp_helper.php';
-    
+    require_once __DIR__ . '/../../includes/qris_helper.php';
+
+    if (!isset($message_data['transaksi_status']) || $message_data['transaksi_status'] === 'pending') {
+        $final_message = appendQRISFootnote($final_message);
+    }
+
     $phone = $message_data['nomor_wa'];
     $account = $message_data['onesender_account'] ?: 'default';
     

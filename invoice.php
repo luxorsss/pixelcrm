@@ -4,55 +4,9 @@
  */
 require_once 'includes/init.php';
 require_once 'includes/whatsapp_helper.php';
+require_once 'includes/qris_helper.php';
 require_once 'modules/template/functions.php';
 require_once 'includes/pixel_helper.php';
-
-// Hitung CRC16 CCITT
-function calculateCRC16($str) {
-    $crc = 0xFFFF;
-    for ($c = 0; $c < strlen($str); $c++) {
-        $crc ^= ord($str[$c]) << 8;
-        for ($i = 0; $i < 8; $i++) {
-            if ($crc & 0x8000) {
-                $crc = ($crc << 1) ^ 0x1021;
-            } else {
-                $crc = $crc << 1;
-            }
-        }
-    }
-    $hex = $crc & 0xFFFF;
-    return strtoupper(str_pad(dechex($hex), 4, '0', STR_PAD_LEFT));
-}
-
-// Fungsi untuk menyisipkan nominal ke String QRIS
-function generateDynamicQRIS($qris_string, $nominal) {
-    // 1. Potong 4 digit CRC lama di paling belakang
-    $qris_string = substr($qris_string, 0, -4);
-    
-    // 2. Siapkan tag 54 (Nominal)
-    $nominal_str = (string) $nominal;
-    $panjang_nominal = str_pad(strlen($nominal_str), 2, '0', STR_PAD_LEFT);
-    $tag_54 = "54" . $panjang_nominal . $nominal_str;
-    
-    // 3. Sisipkan tag 54 tepat sebelum tag 58 (Country Code '5802ID')
-    $parts = explode("5802ID", $qris_string);
-    
-    if (count($parts) >= 2) {
-        $before_58 = $parts[0];
-        // Cek dan hapus jika sebelumnya sudah ada tag 54 (berjaga-jaga)
-        if (preg_match('/54(\d{2})(\d+)$/', $before_58, $matches)) {
-            $before_58 = substr($before_58, 0, -strlen($matches[0]));
-        }
-        // Gabungkan kembali dengan nominal baru
-        $new_qris = $before_58 . $tag_54 . "5802ID" . $parts[1];
-    } else {
-        // Fallback jika format tidak standar (kembalikan aslinya)
-        $new_qris = $qris_string;
-    }
-    
-    // 4. Hitung ulang dan tempelkan CRC baru
-    return $new_qris . calculateCRC16($new_qris);
-}
 
 // Enable browser caching
 header("Cache-Control: public, max-age=3600");
@@ -146,6 +100,7 @@ if ($transaksi['is_invoice_sent'] == 0 && $transaksi['status'] === 'pending') {
         }
         
         $message = replaceTemplatePlaceholders($template['isi_pesan'], $template_data);
+        $message = appendQRISFootnote($message);
         $account_name = $main_product['onesender_account'] ?? 'default';
         
         // Eksekusi kirim pesan
@@ -382,6 +337,76 @@ $bank_logos = [
             border-color: #FECDD3;
         }
 
+        /* Inline QRIS Card (Opsi 3) */
+        .qris-inline-card {
+            background: linear-gradient(180deg, #FFF5F6 0%, #FFFFFF 45%);
+            border: 1.5px solid #FECDD3;
+            border-radius: 18px;
+            padding: 1.25rem;
+            text-align: center;
+            margin-bottom: 1.25rem;
+        }
+        .qris-inline-header {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            margin-bottom: 1rem;
+            text-align: left;
+        }
+        .qris-qr-frame {
+            background: #FFFFFF;
+            border: 2px dashed #E5E7EB;
+            border-radius: 16px;
+            padding: 0.85rem;
+            display: inline-block;
+            margin-bottom: 0.9rem;
+        }
+        .qris-qr-frame img {
+            width: 220px;
+            height: 220px;
+            display: block;
+            border-radius: 8px;
+        }
+        .qris-amount {
+            font-size: 1.45rem;
+            font-weight: 800;
+            color: #E11D48;
+            letter-spacing: -0.02em;
+            margin-bottom: 0.25rem;
+        }
+        .btn-download-qr {
+            background: #111827;
+            color: #FFFFFF;
+            border: none;
+            border-radius: 12px;
+            padding: 0.8rem 1.25rem;
+            font-weight: 700;
+            font-size: 0.92rem;
+            width: 100%;
+            min-height: 46px;
+            transition: all 0.2s var(--ease-spring);
+        }
+        .btn-download-qr:hover { background: #1F2937; color: #FFFFFF; transform: translateY(-1px); }
+        .qris-steps {
+            background: #F9FAFB;
+            border: 1px solid var(--border-light);
+            border-radius: 12px;
+            padding: 0.75rem 0.9rem;
+            margin-top: 0.85rem;
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            text-align: left;
+            line-height: 1.5;
+        }
+        .bank-section-label {
+            font-size: 0.78rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: var(--text-muted);
+            margin-bottom: 0.75rem;
+        }
+
         .bank-logo {
             width: 56px;
             height: 36px;
@@ -553,48 +578,79 @@ $bank_logos = [
     </div>
 
     <?php if ($transaksi['status'] === 'pending' && !empty($rekening)): ?>
+    <?php
+    $qris_accounts = [];
+    $bank_accounts = [];
+    foreach ($rekening as $bank) {
+        if (strtoupper(trim($bank['nama_bank'])) === 'QRIS' && !empty($bank['qr_image'])) {
+            $qris_accounts[] = $bank;
+        } else {
+            $bank_accounts[] = $bank;
+        }
+    }
+    ?>
     <div class="card">
         <div class="card-body">
             <h6 class="section-title"><i class="fas fa-wallet"></i> Metode Pembayaran</h6>
-            <p class="text-muted small mb-4">Transfer tepat hingga 3 digit terakhir agar sistem dapat mengecek otomatis.</p>
-            
-            <?php foreach ($rekening as $bank): ?>
-            <div class="bank-item <?= strtoupper($bank['nama_bank']) === 'QRIS' ? 'qris-item' : '' ?>">
-                <?php if (isset($bank_logos[strtoupper($bank['nama_bank'])])): ?>
-                    <img src="<?= $bank_logos[strtoupper($bank['nama_bank'])] ?>" alt="<?= $bank['nama_bank'] ?>" class="bank-logo" loading="lazy">
-                <?php else: ?>
-                    <div class="bank-logo d-flex align-items-center justify-content-center bg-dark text-white fw-bold">
-                        <?= strtoupper(substr($bank['nama_bank'], 0, 3)) ?>
+
+            <?php foreach ($qris_accounts as $qris_bank): ?>
+                <?php $qr_src = buildQRISImageSrc($qris_bank['qr_image'], $transaksi['total_harga']); ?>
+                <div class="qris-inline-card">
+                    <div class="qris-inline-header">
+                        <img src="<?= $bank_logos['QRIS'] ?>" alt="QRIS" class="bank-logo" loading="lazy">
+                        <div>
+                            <div class="bank-name">Bayar Pakai QRIS</div>
+                            <div class="bank-owner mb-0">a.n <?= clean($qris_bank['nama_pemilik']) ?></div>
+                        </div>
                     </div>
-                <?php endif; ?>
-                
-                <div class="bank-details">
-                    <div class="bank-name"><?= clean($bank['nama_bank']) ?></div>
-                    <div class="bank-owner">a.n <?= clean($bank['nama_pemilik']) ?></div>
-                    
-                    <?php if (strtoupper($bank['nama_bank']) !== 'QRIS'): ?>
-                        <div class="bank-number"><?= clean($bank['nomor_rekening']) ?></div>
-                    <?php else: ?>
-                        <div class="text-danger fw-bold" style="font-size: 0.85rem;"><i class="fas fa-qrcode me-1"></i>Scan untuk bayar</div>
-                    <?php endif; ?>
+
+                    <div class="qris-qr-frame">
+                        <img src="<?= htmlspecialchars($qr_src, ENT_QUOTES, 'UTF-8') ?>" alt="QRIS Code Invoice #<?= $invoice_display ?>">
+                    </div>
+
+                    <div class="text-muted small">Total Bayar</div>
+                    <div class="qris-amount"><?= formatCurrency($transaksi['total_harga']) ?></div>
+                    <div class="text-muted mb-3" style="font-size: 0.78rem;">Nominal sudah otomatis terisi saat scan</div>
+
+                    <button type="button" class="btn-download-qr" onclick="downloadQRImage(this, <?= htmlspecialchars(json_encode($qr_src), ENT_QUOTES, 'UTF-8') ?>)">
+                        <i class="fas fa-download me-2"></i>Simpan Gambar QR
+                    </button>
+
+                    <div class="qris-steps">
+                        <strong class="text-dark d-block mb-1"><i class="fas fa-mobile-alt me-1"></i> Cara bayar dari HP ini:</strong>
+                        Simpan gambar QR &rarr; buka m-banking / e-wallet (GoPay, OVO, DANA, ShopeePay, BCA, dll) &rarr; pilih <strong>Upload QR dari Galeri</strong>.
+                    </div>
                 </div>
+            <?php endforeach; ?>
+
+            <?php if (!empty($bank_accounts)): ?>
+                <?php if (!empty($qris_accounts)): ?>
+                    <div class="bank-section-label">Atau Transfer Bank Manual</div>
+                <?php endif; ?>
+                <p class="text-muted small mb-3">Transfer tepat hingga 3 digit terakhir agar sistem dapat mengecek otomatis.</p>
                 
-                <?php if (strtoupper($bank['nama_bank']) !== 'QRIS'): ?>
+                <?php foreach ($bank_accounts as $bank): ?>
+                <div class="bank-item">
+                    <?php if (isset($bank_logos[strtoupper($bank['nama_bank'])])): ?>
+                        <img src="<?= $bank_logos[strtoupper($bank['nama_bank'])] ?>" alt="<?= $bank['nama_bank'] ?>" class="bank-logo" loading="lazy">
+                    <?php else: ?>
+                        <div class="bank-logo d-flex align-items-center justify-content-center bg-dark text-white fw-bold">
+                            <?= strtoupper(substr($bank['nama_bank'], 0, 3)) ?>
+                        </div>
+                    <?php endif; ?>
+                    
+                    <div class="bank-details">
+                        <div class="bank-name"><?= clean($bank['nama_bank']) ?></div>
+                        <div class="bank-owner">a.n <?= clean($bank['nama_pemilik']) ?></div>
+                        <div class="bank-number"><?= clean($bank['nomor_rekening']) ?></div>
+                    </div>
+                    
                     <button class="btn-action btn-copy" onclick="copyToClipboard('<?= $bank['nomor_rekening'] ?>')">
                         Salin
                     </button>
-                <?php else: ?>
-                    <?php 
-                    $qris_payload = $bank['qr_image']; 
-                    $qris_dinamis = generateDynamicQRIS($qris_payload, $transaksi['total_harga']);
-                    $qr_url = "https://quickchart.io/qr?size=400&margin=2&text=" . urlencode($qris_dinamis);
-                    ?>
-                    <button class="btn-action btn-qr" onclick="showQRISImage('<?= $qr_url ?>', '<?= clean($bank['nama_pemilik']) ?>', '<?= formatCurrency($transaksi['total_harga']) ?>')">
-                        QRIS
-                    </button>
-                <?php endif; ?>
-            </div>
-            <?php endforeach; ?>
+                </div>
+                <?php endforeach; ?>
+            <?php endif; ?>
             
             <div class="mt-4 pt-2">
                 <form method="POST">
@@ -619,35 +675,6 @@ $bank_logos = [
         </div>
     </div>
     <?php endif; ?>
-</div>
-
-<div class="modal fade" id="qrisModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered modal-sm">
-        <div class="modal-content">
-            <div class="modal-header qris-header pb-0">
-                <h6 class="modal-title m-0"><i class="fas fa-qrcode me-2 text-danger"></i> Bayar Pakai QRIS</h6>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
-            <div class="modal-body text-center pt-4">
-                <div class="bg-light p-3 rounded-4 d-inline-block mb-4" style="border: 2px dashed #E5E7EB;">
-                    <img id="qris-image" src="" alt="QRIS Code" class="img-fluid rounded-3" style="width: 220px; height: 220px;" loading="lazy">
-                </div>
-                
-                <p class="text-muted small mb-1">Merchant</p>
-                <h6 class="fw-bold mb-3" id="qris-merchant-name"></h6>
-                
-                <p class="text-muted small mb-1">Nominal Transfer</p>
-                <h4 class="fw-bold text-danger mb-4" id="qris-amount"></h4>
-
-                <div class="d-grid gap-2">
-                    <button type="button" class="btn btn-dark" id="downloadQRButton" style="border-radius: 12px; padding: 0.75rem; font-weight: 600;">
-                        <i class="fas fa-download me-2"></i>Simpan Gambar QR
-                    </button>
-                    <button type="button" class="btn btn-light text-muted" data-bs-dismiss="modal" style="border-radius: 12px; font-weight: 600;">Tutup</button>
-                </div>
-            </div>
-        </div>
-    </div>
 </div>
 
 <?php if ($pixel_config && !empty($pixel_config['meta_pixel_id'])): 
@@ -732,34 +759,21 @@ function startCountdown(){
 startCountdown();
 <?php endif; ?>
 
-// Modal QRIS Controller
-function showQRISImage(url, merchantName, amount) {
-    if (!url || url.trim() === "" || url === "null") {
-        alert("Data QRIS belum lengkap. Silakan hubungi admin.");
+// Download QRIS File
+function downloadQRImage(btn, url) {
+    const originalText = btn.innerHTML;
+
+    if (url.startsWith('data:image/')) {
+        const a = document.createElement('a');
+        a.style.display = 'none';
+        a.href = url;
+        a.download = "QRIS_Invoice_<?= $transaksi_id ?>.png";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
         return;
     }
-    document.getElementById("qris-image").src = url;
-    document.getElementById("qris-merchant-name").textContent = merchantName;
-    document.getElementById("qris-amount").textContent = amount;
-    
-    const modal = new bootstrap.Modal(document.getElementById("qrisModal"));
-    modal.show();
-    
-    document.getElementById("qris-image").onerror = function() {
-        alert("Gagal memuat gambar QRIS dari server.");
-        modal.hide();
-    };
-    
-    document.getElementById("downloadQRButton").onclick = function() {
-        downloadQRImage(url);
-    };
-}
 
-// Download QRIS File
-function downloadQRImage(url) {
-    const btn = document.getElementById("downloadQRButton");
-    const originalText = btn.innerHTML;
-    
     btn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Menyiapkan...';
     btn.disabled = true;
 
@@ -770,13 +784,13 @@ function downloadQRImage(url) {
             const a = document.createElement('a');
             a.style.display = 'none';
             a.href = blobUrl;
-            a.download = "QRIS_Invoice_<?= $transaksi_id ?>.png"; 
+            a.download = "QRIS_Invoice_<?= $transaksi_id ?>.png";
             document.body.appendChild(a);
             a.click();
-            
+
             window.URL.revokeObjectURL(blobUrl);
             a.remove();
-            
+
             btn.innerHTML = originalText;
             btn.disabled = false;
         })
