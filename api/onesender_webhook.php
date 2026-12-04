@@ -32,6 +32,9 @@ function respondWebhook($http_code, array $response, array $log_context = []) {
         'send_success' => $log_context['send_success'] ?? null,
         'send_error' => $log_context['send_error'] ?? null,
     ];
+    if (isset($log_context['qr_type'])) {
+        $log_entry['qr_type'] = $log_context['qr_type'];
+    }
     if (isset($log_context['payload_keys'])) {
         $log_entry['payload_keys'] = $log_context['payload_keys'];
     }
@@ -202,10 +205,8 @@ if (!empty($detail_produk)) {
 $invoice_code = !empty($transaksi['uuid']) ? $transaksi['uuid'] : ('#' . $transaksi['id']);
 $produk_text = !empty($nama_produk_list) ? implode(', ', $nama_produk_list) : 'Pesanan Anda';
 
-$qr_src = buildQRISImageSrc($qris_bank['qr_image'], $transaksi['total_harga']);
-if (!str_starts_with($qr_src, 'data:image/') && !preg_match('/^https?:\/\//i', $qr_src)) {
-    $qr_src = BASE_URL . ltrim($qr_src, '/');
-}
+$qr_type = null;
+$qr_src = buildQRISPublicUrl($qris_bank['qr_image'], $transaksi['total_harga'], $qr_type);
 
 // Caption singkat tanpa URL
 $caption = "Berikut QRIS untuk pembayaran pesanan Anda:\n\n"
@@ -228,6 +229,7 @@ respondWebhook(
         'from_raw' => $from_raw,
         'message_text' => $message_text,
         'account_name' => $account_name,
+        'qr_type' => $qr_type,
         'send_success' => !empty($send_result['success']),
         'send_error' => !empty($send_result['success']) ? null : ($send_result['error'] ?? 'Unknown error')
     ]

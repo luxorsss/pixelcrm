@@ -3,3 +3,4 @@ logs/
 *.log
 cron/error_log
 data/
+assets/qris_cache/*.png

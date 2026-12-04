@@ -43,6 +43,51 @@ function generateDynamicQRIS($qris_string, $nominal) {
     return $new_qris . calculateCRC16($new_qris);
 }
 
+// Generate PNG bytes QR lokal via qrencode atau fetch quickchart.io (verifikasi magic bytes PNG)
+function generateQRPngBytes($qris_text) {
+    $qrencode_bin = '/usr/bin/qrencode';
+    if (function_exists('proc_open') && is_executable($qrencode_bin)) {
+        $descriptors = [
+            0 => ['pipe', 'r'],
+            1 => ['pipe', 'w'],
+            2 => ['pipe', 'w']
+        ];
+        $process = @proc_open("$qrencode_bin -t PNG -s 8 -m 2 -o -", $descriptors, $pipes);
+        if (is_resource($process)) {
+            fwrite($pipes[0], $qris_text);
+            fclose($pipes[0]);
+            $png = stream_get_contents($pipes[1]);
+            fclose($pipes[1]);
+            fclose($pipes[2]);
+            $exit_code = proc_close($process);
+            if ($exit_code === 0 && is_string($png) && substr($png, 0, 8) === "\x89PNG\r\n\x1a\n") {
+                return $png;
+            }
+        }
+    }
+
+    if (function_exists('curl_init')) {
+        $url = 'https://quickchart.io/qr?size=400&margin=2&format=png&text=' . urlencode($qris_text);
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_FOLLOWLOCATION => true,
+            CURLOPT_CONNECTTIMEOUT => 3,
+            CURLOPT_TIMEOUT => 6,
+            CURLOPT_SSL_VERIFYPEER => true,
+        ]);
+        $png = curl_exec($ch);
+        $http_code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+
+        if ($http_code === 200 && is_string($png) && substr($png, 0, 8) === "\x89PNG\r\n\x1a\n") {
+            return $png;
+        }
+    }
+
+    return null;
+}
+
 // Generate QR PNG lokal via qrencode (fallback ke quickchart.io jika tidak tersedia)
 function generateQRImageSrc($qris_text) {
     $qrencode_bin = '/usr/bin/qrencode';
@@ -76,6 +121,52 @@ function buildQRISImageSrc($qris_raw, $nominal) {
     }
     $qris_dinamis = generateDynamicQRIS($qris_raw, $nominal);
     return generateQRImageSrc($qris_dinamis);
+}
+
+// Bangun URL publik file .png QRIS di server sendiri untuk dikirim via WA OneSender
+function buildQRISPublicUrl($qris_raw, $nominal, &$qr_type = null) {
+    $qris_raw = trim((string) $qris_raw);
+    $base_url = defined('BASE_URL') ? BASE_URL : '';
+
+    if (preg_match('/\.(jpeg|jpg|gif|png)$/i', $qris_raw)) {
+        $qr_type = 'png_url';
+        if (preg_match('/^https?:\/\//i', $qris_raw)) {
+            return $qris_raw;
+        }
+        return $base_url . ltrim($qris_raw, '/');
+    }
+
+    $qris_dinamis = generateDynamicQRIS($qris_raw, $nominal);
+    $hash = md5($qris_dinamis);
+    $cache_dir = __DIR__ . '/../assets/qris_cache';
+    $rel_path = 'assets/qris_cache/qris_' . $hash . '.png';
+    $file_path = $cache_dir . '/qris_' . $hash . '.png';
+
+    if (!is_dir($cache_dir)) {
+        @mkdir($cache_dir, 0755, true);
+    }
+    $index_file = $cache_dir . '/index.html';
+    if (is_dir($cache_dir) && !is_file($index_file)) {
+        @file_put_contents($index_file, '');
+    }
+
+    if (is_file($file_path) && filesize($file_path) > 8) {
+        $qr_type = 'png_url';
+        return $base_url . $rel_path;
+    }
+
+    $png = generateQRPngBytes($qris_dinamis);
+    if ($png !== null) {
+        if (is_dir($cache_dir) && @file_put_contents($file_path, $png, LOCK_EX) !== false && is_file($file_path)) {
+            $qr_type = 'png_url';
+            return $base_url . $rel_path;
+        }
+        $qr_type = 'raw_base64';
+        return 'data:image/png;base64,' . base64_encode($png);
+    }
+
+    $qr_type = 'fallback';
+    return 'https://quickchart.io/qr?size=400&margin=2&format=png&text=' . urlencode($qris_dinamis);
 }
 
 // Tempelkan footnote instruksi QRIS di pesan tagihan pending jika rekening QRIS aktif
