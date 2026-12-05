@@ -1,6 +1,8 @@
 includes/init.php
-logs/
+logs/*
+!logs/.htaccess
 *.log
 cron/error_log
-data/
+data/*
+!data/.htaccess
 assets/qris_cache/*.png

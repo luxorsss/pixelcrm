@@ -7,7 +7,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     exit;
 }
 
-$kode_kupon = strtoupper(clean(post('kode_kupon')));
+$kode_kupon = strtoupper(trim((string)post('kode_kupon')));
 $produk_id = post('produk_id') ? post('produk_id') : null;
 $total_harga = post('total_harga') ? (int)post('total_harga') : 0;
 
@@ -17,15 +17,12 @@ if (empty($kode_kupon)) {
 }
 
 // Cari kupon di database
-$query = "SELECT * FROM kupon WHERE kode_kupon = '$kode_kupon' LIMIT 1";
-$kupons = fetchAll($query);
+$kupon = fetchRow("SELECT * FROM kupon WHERE kode_kupon = ? LIMIT 1", [$kode_kupon]);
 
-if (empty($kupons)) {
+if (empty($kupon)) {
     echo json_encode(['status' => 'error', 'message' => 'Kode kupon tidak ditemukan.']);
     exit;
 }
-
-$kupon = $kupons[0];
 $waktu_sekarang = date('Y-m-d H:i:s');
 
 // 1. Cek Status Aktif

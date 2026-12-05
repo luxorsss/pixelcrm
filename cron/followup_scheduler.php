@@ -5,22 +5,30 @@
 
 $is_cli = (php_sapi_name() === 'cli');
 
-if (!$is_cli) {
-    echo "<pre style='font-family: monospace; background: #f5f5f5; padding: 20px;'>";
-    echo "🚀 Sequential Followup Scheduler - Web Debug Mode\n";
-    echo str_repeat("=", 50) . "\n\n";
-}
-
 // Load dependencies
 try {
     require_once __DIR__ . '/../includes/init.php';
     require_once __DIR__ . '/../includes/whatsapp_helper.php';
     require_once __DIR__ . '/../modules/followup/functions.php';
-    log_message("✅ Dependencies loaded successfully");
 } catch (Exception $e) {
-    log_message("❌ FATAL: Failed to load dependencies - " . $e->getMessage());
+    if (!$is_cli) {
+        http_response_code(500);
+    }
     exit(1);
 }
+
+if (!$is_cli) {
+    $token = (string)($_GET['token'] ?? '');
+    if (!defined('CRON_SECRET') || CRON_SECRET === '' || !hash_equals((string)CRON_SECRET, $token)) {
+        http_response_code(403);
+        exit('Forbidden');
+    }
+    echo "<pre style='font-family: monospace; background: #f5f5f5; padding: 20px;'>";
+    echo "🚀 Sequential Followup Scheduler\n";
+    echo str_repeat("=", 50) . "\n\n";
+}
+
+log_message("✅ Dependencies loaded successfully");
 
 // Logging function
 function log_message($message) {

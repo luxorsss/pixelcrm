@@ -849,28 +849,6 @@ function setupPhoneValidation() {
             }
             
             localStorage.setItem('crm_customer_phone', phone);
-
-            const isManual = localStorage.getItem('crm_name_is_manual');
-
-            // Jika pembeli sudah mengetik namanya sendiri secara manual, 
-            // setop proses database agar ketikan mereka tidak tertimpa
-            if (isManual === 'true') {
-                return; 
-            }
-
-            // Jika kolom nama kosong, silakan bantu carikan di database
-            fetch('api/get_customer.php?phone=' + encodeURIComponent(phone), { cache: 'no-store' })
-                .then(response => response.json())
-                .then(data => {
-                    if (data.success && data.customer) {
-                        if (namaInput.value.trim() === '') {
-                            namaInput.value = data.customer.nama;
-                            localStorage.setItem('crm_customer_name', data.customer.nama);
-                            namaInput.dispatchEvent(new Event('change'));
-                        }
-                    }
-                })
-                .catch(error => console.log('Customer lookup failed'));
         }
     });
 }

@@ -1,0 +1,10 @@
+# Lindungi file log dan data di cron/, tetap izinkan followup_scheduler.php (dijaga CRON_SECRET di PHP)
+<FilesMatch "^(error_log|.*\.json|.*\.log)$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>

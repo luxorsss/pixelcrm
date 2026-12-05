@@ -456,7 +456,14 @@ try {
         'recent_orders' => $recent_transactions,
         'day_of_week_distribution' => $day_of_week_rows,
         'followup_system' => [
-            'queue' => fetchAll("
+            'queue' => array_map(function ($row) {
+                $wa = trim((string)($row['nomor_wa'] ?? ''));
+                $row['nomor_wa_masked'] = strlen($wa) > 6
+                    ? substr($wa, 0, 4) . '****' . substr($wa, -3)
+                    : '****';
+                unset($row['nomor_wa']);
+                return $row;
+            }, fetchAll("
                 SELECT fl.id, fl.transaksi_id, fl.pelanggan_id, p.nama as pelanggan_nama, p.nomor_wa,
                        fm.produk_id, pr.nama as produk_nama, fm.urutan, fm.nama_pesan, fm.delay_value, fm.delay_unit,
                        fl.status, fl.jadwal_kirim, fl.waktu_kirim
@@ -466,7 +473,7 @@ try {
                 JOIN produk pr ON fm.produk_id = pr.id
                 ORDER BY fl.id DESC
                 LIMIT 20
-            "),
+            ")),
             'sequences' => fetchAll("
                 SELECT fm.id, fm.produk_id, pr.nama as produk_nama, fm.urutan, fm.nama_pesan, fm.delay_value, fm.delay_unit, fm.status
                 FROM followup_messages fm
