@@ -3,3 +3,7 @@ deployment:
   tasks:
     - export DEPLOYPATH=/home/wegqxcgv/subdomains/app.edumuslim.my.id/pixelcrm/
     - /bin/cp -R * $DEPLOYPATH
+    - /bin/cp -f .htaccess $DEPLOYPATH
+    - /bin/cp -f logs/.htaccess ${DEPLOYPATH}logs/.htaccess
+    - /bin/rm -f ${DEPLOYPATH}install_qr.php
+    - /bin/rm -f ${DEPLOYPATH}logs/whatsapp_2026-01.log ${DEPLOYPATH}logs/whatsapp_2026-02.log ${DEPLOYPATH}logs/whatsapp_2026-03.log
