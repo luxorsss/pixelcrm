@@ -117,16 +117,17 @@ $source = ($_GET['source'] ?? 'fbc') === 'all' ? 'all' : 'fbc';
 
 // 2. Ambil data penjualan selesai dari tabel transaksi secara otomatis
 // shortcut: fbc filter misses blocked-pixel/cross-browser ads and includes organic FB/IG fbclid clicks; replace with utm_source when new ads launch
-$sourceWhere = $source === 'fbc' ? "WHERE fbc IS NOT NULL AND TRIM(fbc) != ''" : "";
+$sourceWhere = $source === 'fbc' ? "AND fbc IS NOT NULL AND TRIM(fbc) != ''" : "";
 $crmByDate = [];
 if ($dbConnected && $conn) {
     $qCrm = $conn->query("SELECT 
-                            DATE(tanggal_transaksi) as tgl,
-                            COUNT(CASE WHEN status = 'selesai' THEN 1 END) as jml_selesai,
-                            COALESCE(SUM(CASE WHEN status = 'selesai' THEN total_harga ELSE 0 END), 0) as omzet
+                            DATE(COALESCE(waktu_selesai, tanggal_transaksi)) as tgl,
+                            COUNT(*) as jml_selesai,
+                            COALESCE(SUM(total_harga), 0) as omzet
                           FROM transaksi 
+                          WHERE status = 'selesai'
                           {$sourceWhere}
-                          GROUP BY DATE(tanggal_transaksi)");
+                          GROUP BY DATE(COALESCE(waktu_selesai, tanggal_transaksi))");
     if ($qCrm) {
         while ($rc = $qCrm->fetch_assoc()) {
             $crmByDate[$rc['tgl']] = [
