@@ -3,7 +3,6 @@ $page_title = "Kelola Transaksi";
 require_once __DIR__ . '/../../includes/init.php';
 require_once __DIR__ . '/functions.php';
 
-// Handle filters
 $filters = [
     'status' => clean(get('status', '')),
     'date_from' => clean(get('date_from', '')),
@@ -11,13 +10,9 @@ $filters = [
     'search' => clean(get('search', ''))
 ];
 
-// Remove empty filters
-$clean_filters = array_filter($filters, function($value) {
-    return $value !== '' && $value !== null;
-});
+$clean_filters = array_filter($filters, fn($v) => $v !== '' && $v !== null);
 
-// Mengambil semua transaksi tanpa pagination
-$transaksi_list = getAllTransaksi(1, 1000, $clean_filters); // Mengambil maksimal 1000 transaksi
+$transaksi_list = getAllTransaksi(1, 1000, $clean_filters);
 $total_records = count($transaksi_list);
 $stats = getStatistikTransaksi();
 
@@ -25,7 +20,6 @@ require_once __DIR__ . '/../../includes/header.php';
 require_once __DIR__ . '/../../includes/sidebar.php';
 ?>
 
-<!-- Main Content -->
 <div class="main-content dashboard-wrapper flex-grow-1">
     
     <div class="dash-header flex-column flex-lg-row justify-content-between align-items-start align-items-lg-center gap-3 mb-4">
@@ -102,20 +96,18 @@ require_once __DIR__ . '/../../includes/sidebar.php';
     <div class="panel-editorial p-3 p-md-4 mb-4 d-flex flex-column flex-xl-row justify-content-between align-items-xl-center gap-3">
         <form method="GET" class="d-flex flex-wrap align-items-center gap-2 m-0 w-100">
             
-            <div class="d-flex align-items-center bg-light px-3 py-2 border border-light flex-grow-1" style="min-width: 250px; border-radius: var(--radius-lg); transition: border-color var(--duration-snappy) var(--ease-out), background-color var(--duration-snappy) var(--ease-out);" id="searchContainer">
+            <div class="d-flex align-items-center bg-light px-3 py-2 border border-light flex-grow-1" style="min-width: 200px; border-radius: var(--radius-lg); transition: border-color var(--duration-snappy) var(--ease-out), background-color var(--duration-snappy) var(--ease-out);" id="searchContainer">
                 <i class="fas fa-search text-muted me-2" style="font-size: 0.85rem;"></i>
                 <input type="text" name="search" class="form-control border-0 bg-transparent p-0 text-dark fw-bold" 
                         placeholder="Cari nama, invoice..." value="<?= $filters['search'] ?? '' ?>" autocomplete="off"
-                        style="font-size: 0.9rem; outline: none; box-shadow: none;"
-                        onfocus="document.getElementById('searchContainer').style.borderColor='var(--primary-color)'; document.getElementById('searchContainer').style.background='#ffffff';"
-                        onblur="document.getElementById('searchContainer').style.borderColor='transparent'; document.getElementById('searchContainer').style.background='#f8f9fa';">
+                        style="font-size: 0.9rem; outline: none; box-shadow: none;">
             </div>
 
-            <div class="d-flex align-items-center bg-light px-3 py-2 border border-light flex-grow-1 flex-md-grow-0" style="min-width: 280px; border-radius: var(--radius-lg);">
+            <div class="d-flex align-items-center bg-light px-3 py-2 border border-light flex-grow-1 flex-md-grow-0" style="min-width: 0; border-radius: var(--radius-lg);">
                 <i class="fas fa-calendar-alt text-muted me-2" style="font-size: 0.85rem;"></i>
-                <input type="date" name="date_from" class="form-control border-0 bg-transparent p-0 text-muted fw-bold" style="width: 110px; font-size: 0.85rem;" value="<?= $filters['date_from'] ?? '' ?>" onchange="this.form.submit()">
+                <input type="date" name="date_from" class="form-control border-0 bg-transparent p-0 text-muted fw-bold" style="width: 110px; min-width: 0; font-size: 0.85rem;" value="<?= $filters['date_from'] ?? '' ?>" onchange="this.form.submit()">
                 <span class="mx-2 text-muted">-</span>
-                <input type="date" name="date_to" class="form-control border-0 bg-transparent p-0 text-muted fw-bold" style="width: 110px; font-size: 0.85rem;" value="<?= $filters['date_to'] ?? '' ?>" onchange="this.form.submit()">
+                <input type="date" name="date_to" class="form-control border-0 bg-transparent p-0 text-muted fw-bold" style="width: 110px; min-width: 0; font-size: 0.85rem;" value="<?= $filters['date_to'] ?? '' ?>" onchange="this.form.submit()">
             </div>
 
             <div class="bg-light px-3 py-2 border border-light d-flex align-items-center flex-grow-1 flex-md-grow-0" style="border-radius: var(--radius-lg);">
@@ -175,9 +167,14 @@ require_once __DIR__ . '/../../includes/sidebar.php';
                     </thead>
                     <tbody>
                         <?php 
-                        // Ambil progress dari variabel PHP asli kamu
                         $transaksi_ids = array_column($transaksi_list, 'id');
                         $followup_progress = getMultipleFollowupProgress($transaksi_ids);
+                        $status_styles = [
+                            'selesai'  => ['#ECFDF5', '#059669', 'fa-check-circle'],
+                            'pending'  => ['#FFFBEB', '#D97706', 'fa-clock'],
+                            'diproses' => ['#EFF6FF', '#2563EB', 'fa-sync-alt'],
+                            'batal'    => ['#FEF2F2', '#EF4444', 'fa-times-circle'],
+                        ];
 
                         foreach ($transaksi_list as $transaksi): 
                             $current_status = $transaksi['status'];
@@ -212,13 +209,7 @@ require_once __DIR__ . '/../../includes/sidebar.php';
                             </td>
                             
                             <td class="text-center">
-                                <?php 
-                                    $s_bg = '#F3F4F6'; $s_col = '#6B7280'; $s_icon = 'fa-circle';
-                                    if($current_status == 'selesai') { $s_bg = '#ECFDF5'; $s_col = '#059669'; $s_icon = 'fa-check-circle'; }
-                                    if($current_status == 'pending') { $s_bg = '#FFFBEB'; $s_col = '#D97706'; $s_icon = 'fa-clock'; }
-                                    if($current_status == 'diproses') { $s_bg = '#EFF6FF'; $s_col = '#2563EB'; $s_icon = 'fa-sync-alt'; }
-                                    if($current_status == 'batal') { $s_bg = '#FEF2F2'; $s_col = '#EF4444'; $s_icon = 'fa-times-circle'; }
-                                ?>
+                                <?php [$s_bg, $s_col, $s_icon] = $status_styles[$current_status] ?? ['#F3F4F6', '#6B7280', 'fa-circle']; ?>
                                 <span class="badge-clean" style="background: <?= $s_bg ?>; color: <?= $s_col ?>; border: 1px solid <?= $s_bg ?>; width: 100%; justify-content: center;">
                                     <i class="fas <?= $s_icon ?> me-1"></i><?= ucfirst($current_status) ?>
                                 </span>
@@ -313,10 +304,9 @@ require_once __DIR__ . '/../../includes/sidebar.php';
 </div>
 
 <style>
-/* Hover animation untuk link wa di dalam tabel */
+#searchContainer:focus-within { border-color: var(--primary-color) !important; background: #ffffff !important; }
 .hover-text-primary { transition: color 0.2s ease; }
 a:hover .hover-text-primary { color: var(--info-color); text-decoration: underline; }
-/* Override form inputs untuk mobile */
 @media (max-width: 768px) {
     input[type="date"] { flex: 1; }
 }
