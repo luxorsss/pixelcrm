@@ -49,8 +49,9 @@ $localJsonFile = __DIR__ . '/../../data/ads_performance.json';
 $notice = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'save_ad_cost') {
     $date = trim($_POST['date'] ?? '');
-    $spend_raw = (float)str_replace(['.', ','], ['', '.'], $_POST['spend_raw'] ?? 0);
-    $tax_amount = (float)str_replace(['.', ','], ['', '.'], $_POST['tax_amount'] ?? 0);
+    $spend_raw = max(0, (float)str_replace(',', '.', $_POST['spend_raw'] ?? 0));
+    $tax_percent = max(0, (float)str_replace(',', '.', $_POST['tax_percent'] ?? 0));
+    $tax_amount = round($spend_raw * ($tax_percent / 100), 2);
     $tax_notes = trim($_POST['tax_notes'] ?? '');
 
     if ($date) {
@@ -478,13 +479,17 @@ foreach ($chartRows as $cr) {
 
             <div class="mb-2">
                 <label style="font-size: 0.75rem; font-weight: 600; color: #475569;">Spend Iklan Mentah (Rp)</label>
-                <input type="number" name="spend_raw" id="mSpend" class="form-control form-control-sm font-tabular" placeholder="Contoh: 32652" required style="border-radius: 6px;">
+                <input type="number" name="spend_raw" id="mSpend" class="form-control form-control-sm font-tabular" placeholder="Contoh: 70000" step="any" min="0" required style="border-radius: 6px;" oninput="updateTaxPreview()">
             </div>
 
             <div class="mb-2">
-                <label style="font-size: 0.75rem; font-weight: 600; color: #475569;">Pajak Riil (Rp)</label>
-                <input type="number" name="tax_amount" id="mTax" class="form-control form-control-sm font-tabular" placeholder="0" value="0" required style="border-radius: 6px;">
-                <div style="font-size: 0.7rem; color: #94A3B8; margin-top: 2px;">Isi 0 jika pakai akun HK bebas pajak, atau isi nominal PPN akun ID.</div>
+                <label style="font-size: 0.75rem; font-weight: 600; color: #475569;">Pajak (%)</label>
+                <div class="input-group input-group-sm">
+                    <input type="number" name="tax_percent" id="mTax" class="form-control font-tabular" placeholder="0" value="0" step="0.01" min="0" required style="border-radius: 6px 0 0 6px;" oninput="updateTaxPreview()">
+                    <span class="input-group-text" style="border-radius: 0 6px 6px 0; font-size: 0.75rem;">%</span>
+                </div>
+                <div id="mTaxPreview" style="font-size: 0.72rem; color: #0F172A; font-weight: 600; margin-top: 4px;">Pajak: Rp 0 &bull; Total: Rp 0</div>
+                <div style="font-size: 0.7rem; color: #94A3B8; margin-top: 2px;">Isi 0 jika bebas pajak (akun HK), atau misal 11 untuk PPN 11%.</div>
             </div>
 
             <div class="mb-3">
@@ -564,11 +569,24 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 });
 
+function updateTaxPreview() {
+    const spend = parseFloat(document.getElementById('mSpend').value) || 0;
+    const pct = parseFloat(document.getElementById('mTax').value) || 0;
+    const taxRp = Math.round(spend * (pct / 100));
+    const total = Math.round(spend + taxRp);
+    document.getElementById('mTaxPreview').textContent =
+        'Pajak: Rp ' + taxRp.toLocaleString('id-ID') + ' \u2022 Total: Rp ' + total.toLocaleString('id-ID');
+}
+
 function openEditModal(date, spend, tax, notes) {
+    const spendNum = parseFloat(spend) || 0;
+    const taxNum = parseFloat(tax) || 0;
+    const taxPct = (spendNum > 0 && taxNum > 0) ? Math.round((taxNum / spendNum) * 10000) / 100 : 0;
     document.getElementById('mDate').value = date || '';
     document.getElementById('mSpend').value = spend || '';
-    document.getElementById('mTax').value = tax !== undefined && tax !== '' ? tax : '0';
+    document.getElementById('mTax').value = taxPct;
     document.getElementById('mNotes').value = notes || '';
+    updateTaxPreview();
     document.getElementById('adModal').style.display = 'flex';
 }
 
