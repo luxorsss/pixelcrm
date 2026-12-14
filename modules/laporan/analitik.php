@@ -230,7 +230,7 @@ $bulan_nama = [
         </div>
     </div>
     
-    <div class="row g-4">
+    <div class="row g-4 mb-5">
         <div class="col-lg-6">
             <div class="panel-editorial p-0 overflow-hidden h-100">
                 <div class="p-3 border-bottom bg-white d-flex justify-content-between align-items-center">
