@@ -157,7 +157,8 @@ function getDetailTransaksi($transaksi_id) {
  */
 function createOrGetPelanggan($data) {
     // Validasi input
-    if (empty($data['nomor_wa']) || empty($data['nama'])) {
+    $nama = trim($data['nama'] ?? '');
+    if (empty($data['nomor_wa']) || $nama === '') {
         return false;
     }
     
@@ -166,18 +167,21 @@ function createOrGetPelanggan($data) {
     if (substr($nomor_wa, 0, 1) === '0') {
         $nomor_wa = '62' . substr($nomor_wa, 1);
     }
+    if (!preg_match('/^[0-9]{8,15}$/', $nomor_wa)) {
+        return false;
+    }
     
     // Cek apakah pelanggan sudah ada
     $existing = fetchRow("SELECT id FROM pelanggan WHERE nomor_wa = ? LIMIT 1", [$nomor_wa]);
     
     if ($existing) {
         // Update nama jika berbeda
-        execute("UPDATE pelanggan SET nama = ? WHERE id = ?", [$data['nama'], $existing['id']]);
+        execute("UPDATE pelanggan SET nama = ? WHERE id = ?", [$nama, $existing['id']]);
         return $existing['id'];
     }
     
     // Buat pelanggan baru
-    if (execute("INSERT INTO pelanggan (nama, nomor_wa) VALUES (?, ?)", [$data['nama'], $nomor_wa])) {
+    if (execute("INSERT INTO pelanggan (nama, nomor_wa) VALUES (?, ?)", [$nama, $nomor_wa])) {
         return db()->insert_id;
     }
     

@@ -4,6 +4,7 @@
 // ===============================
 $page_title = "Kelola Pelanggan";
 require_once __DIR__ . '/../../includes/init.php';
+requireAuth();
 require_once __DIR__ . '/functions.php';
 
 // Handle search

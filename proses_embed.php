@@ -10,18 +10,44 @@ require_once 'includes/init.php';
 require_once 'modules/followup/functions.php';
 
 if (isPost()) {
-    $nama = trim(post('nama'));
-    $nomor_wa = trim(post('nomor_wa'));
-    $produk_id = (int) post('produk_id'); // Ditangkap dari hidden input HTML
-    
-    // Validasi Dasar
-    if (empty($nama) || empty($nomor_wa)) {
-        die("Nama dan nomor WhatsApp wajib diisi. Silakan kembali.");
+    // Honeypot anti-bot
+    if (!empty(post('website_url'))) {
+        exit;
     }
 
-    // Rapikan Nomor WA
-    if (substr($nomor_wa, 0, 1) === '0') {
-        $nomor_wa = '62' . substr($nomor_wa, 1);
+    $raw_nama = trim(post('nama'));
+    $raw_nomor_wa = trim(post('nomor_wa'));
+    $produk_id = (int) post('produk_id'); // Ditangkap dari hidden input HTML
+
+    // Sanitasi dan validasi Nama (selaras dengan co.php & co-free.php)
+    $nama = preg_replace('/[^\p{L}\s\.\'\-]/u', '', $raw_nama);
+    $nama = trim(preg_replace('/\s+/', ' ', $nama));
+    $nama_clean_letters = preg_replace('/[^\p{L}]/u', '', $nama);
+    $nama_lower = strtolower($nama);
+    $spam_keywords = ['test', 'tes', 'testing', 'coba', 'asdf', 'qwerty', 'trial', 'null', 'undefined', 'demo', 'admin'];
+
+    if (empty($nama) || mb_strlen($nama_clean_letters) < 3 || in_array($nama_lower, $spam_keywords) || in_array(strtolower($nama_clean_letters), $spam_keywords)) {
+        die("Nama tidak valid. Mohon masukkan nama asli Anda (minimal 3 huruf).");
+    }
+
+    // Sanitasi dan validasi Nomor WA (hanya digit, awalan 08/628, 10-14 digit)
+    $clean_phone = preg_replace('/[^0-9]/', '', $raw_nomor_wa);
+    if (substr($clean_phone, 0, 1) === '0') {
+        $nomor_wa = '62' . substr($clean_phone, 1);
+    } else {
+        $nomor_wa = $clean_phone;
+    }
+
+    $is_dummy_phone = false;
+    if (strlen($nomor_wa) >= 10) {
+        $suffix = substr($nomor_wa, 3);
+        if (preg_match('/^(\d)\1+$/', $suffix)) {
+            $is_dummy_phone = true;
+        }
+    }
+
+    if (empty($clean_phone) || !preg_match('/^628[1-9][0-9]{7,11}$/', $nomor_wa) || $is_dummy_phone) {
+        die("Nomor WhatsApp tidak valid. Gunakan awalan 08 atau 628 yang aktif (10-14 digit).");
     }
 
     // Ambil Data Produk

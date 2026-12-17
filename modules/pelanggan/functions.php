@@ -74,8 +74,16 @@ function getPelangganByWA($nomor_wa) {
  * Menambah pelanggan baru
  */
 function createPelanggan($data) {
+    $nama = trim($data['nama'] ?? '');
+    if ($nama === '') {
+        return false;
+    }
+
     // Normalize nomor WA
-    $data['nomor_wa'] = normalizePhoneNumber($data['nomor_wa']);
+    $data['nomor_wa'] = normalizePhoneNumber($data['nomor_wa'] ?? '');
+    if (!preg_match('/^[0-9]{8,15}$/', $data['nomor_wa'])) {
+        return false;
+    }
     
     // Cek duplikasi
     if (getPelangganByWA($data['nomor_wa'])) {
@@ -83,7 +91,7 @@ function createPelanggan($data) {
     }
     
     if (execute("INSERT INTO pelanggan (nama, nomor_wa) VALUES (?, ?)", 
-                [$data['nama'], $data['nomor_wa']])) {
+                [$nama, $data['nomor_wa']])) {
         return db()->insert_id;
     }
     return false;
@@ -93,8 +101,16 @@ function createPelanggan($data) {
  * Update pelanggan
  */
 function updatePelanggan($id, $data) {
+    $nama = trim($data['nama'] ?? '');
+    if ($nama === '') {
+        return false;
+    }
+
     // Normalize nomor WA
-    $data['nomor_wa'] = normalizePhoneNumber($data['nomor_wa']);
+    $data['nomor_wa'] = normalizePhoneNumber($data['nomor_wa'] ?? '');
+    if (!preg_match('/^[0-9]{8,15}$/', $data['nomor_wa'])) {
+        return false;
+    }
     
     // Cek duplikasi (kecuali diri sendiri)
     $existing = getPelangganByWA($data['nomor_wa']);
@@ -103,7 +119,7 @@ function updatePelanggan($id, $data) {
     }
     
     return execute("UPDATE pelanggan SET nama = ?, nomor_wa = ? WHERE id = ?", 
-                   [$data['nama'], $data['nomor_wa'], $id]);
+                   [$nama, $data['nomor_wa'], $id]);
 }
 
 /**
@@ -189,6 +205,9 @@ function getStatistikPelanggan($pelanggan_id) {
 function normalizePhoneNumber($phone) {
     // Hapus semua karakter non-digit
     $phone = preg_replace('/[^0-9]/', '', $phone);
+    if ($phone === '') {
+        return '';
+    }
     
     // Konversi ke format 62
     if (substr($phone, 0, 1) === '0') {
